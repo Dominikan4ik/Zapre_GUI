@@ -8,23 +8,24 @@ import tempfile
 from pathlib import Path
 
 APP_NAME = "Zapret Manager"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 REPO = "Flowseal/zapret-discord-youtube"
 
 
 def app_dir() -> Path:
+    """Папка, где лежит exe (или main.py при запуске из исходников)."""
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
 
 
 DEFAULTS: dict = {
-    "zapret_dir": "",
+    "zapret_dir": "",              # пусто -> <папка программы>/zapret
     "last_strategy": "",
-    "autostart_strategy": False,
-    "stop_on_exit": True,
+    "autostart_strategy": False,   # запускать последнюю стратегию при старте программы
+    "stop_on_exit": True,          # останавливать обход при выходе из программы
     "minimize_to_tray": True,
-    "auto_restart_on_lists": True,
+    "auto_restart_on_lists": True, # перезапускать обход после изменения «Моих сайтов»
     "check_updates": True,
     "auto_install_updates": True,
     "test": {
@@ -34,8 +35,8 @@ DEFAULTS: dict = {
         "baseline": True,
         "user_sites": True,
     },
-    "custom_targets": [],
-    "history": {},
+    "custom_targets": [],          # [{"name": "...", "url": "https://..."}]
+    "history": {},                 # результаты последних тестов по стратегиям
 }
 
 

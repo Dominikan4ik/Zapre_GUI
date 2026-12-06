@@ -9,11 +9,11 @@ from .workers import run_async
 
 
 class UpdateController(QObject):
-    available = Signal(object, str)
+    available = Signal(object, str)     # Release, локальная версия
     uptodate = Signal(str)
     checking = Signal()
     progress = Signal(int, int)
-    installed = Signal(object, object)
+    installed = Signal(object, object)  # InstallResult, имя стратегии для перезапуска
     failed = Signal(str)
 
     def __init__(self, ctx):
@@ -24,6 +24,7 @@ class UpdateController(QObject):
     def local(self) -> str | None:
         return updater.local_version(self.ctx.zdir) if self.ctx.installed else None
 
+    # -- проверка
     def check(self, manual: bool = False) -> None:
         self.checking.emit()
         run_async(self, updater.fetch_latest, lambda r: self._checked(r, manual),
@@ -46,7 +47,9 @@ class UpdateController(QObject):
         if manual:
             self.failed.emit(msg)
 
+    # -- установка
     def install(self, rel: updater.Release | None = None) -> None:
+        """Скачивает и ставит релиз (rel=None — последний)."""
         if self.ctx.busy:
             return
         running = self.ctx.running_strategy()

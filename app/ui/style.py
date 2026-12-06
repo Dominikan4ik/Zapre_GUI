@@ -61,6 +61,7 @@ QMenu::item:selected {{ background: {C['accent']}; }}
 
 
 def build_qss() -> str:
+    """QSS + чекбоксы с галочкой (картинка рисуется на лету и кладётся во временную папку)."""
     d = Path(tempfile.gettempdir()) / "zapret_manager_assets"
     d.mkdir(exist_ok=True)
     check = d / "check.png"

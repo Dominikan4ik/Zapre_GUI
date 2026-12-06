@@ -1,3 +1,4 @@
+"""Обновление zapret из релизов Flowseal/zapret-discord-youtube."""
 from __future__ import annotations
 
 import json
@@ -38,8 +39,10 @@ class Release:
 class InstallResult:
     version: str
     backup: Path | None = None
-    orphans: list = field(default_factory=list)
+    orphans: list = field(default_factory=list)   # домены, которых нет в новых системных списках
 
+
+# ---------------------------------------------------------------- версии
 
 def version_key(v: str) -> tuple:
     m = re.match(r"v?(\d+(?:\.\d+)*)([a-z]*)", (v or "").strip().lower())
@@ -68,6 +71,8 @@ def local_version(zdir: Path) -> str | None:
         return None
 
 
+# ---------------------------------------------------------------- сеть
+
 def _open(url: str, timeout: float, headers: dict | None = None):
     req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
     return urllib.request.urlopen(req, timeout=timeout)
@@ -83,6 +88,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def fetch_latest(timeout: float = 12) -> Release:
+    """Сначала GitHub API; если лимит/блокировка — через редирект releases/latest."""
     errors = []
     try:
         with _open(f"https://api.github.com/repos/{REPO}/releases/latest", timeout,
@@ -93,7 +99,7 @@ def fetch_latest(timeout: float = 12) -> Release:
         return Release(tag, asset["browser_download_url"] if asset else _asset_url(tag),
                        d.get("html_url") or f"https://github.com/{REPO}/releases/tag/{tag}",
                        (d.get("body") or "")[:3000], asset.get("size", 0) if asset else 0)
-    except Exception as e:
+    except Exception as e:                                   # noqa: BLE001
         errors.append(f"API: {e}")
     try:
         opener = urllib.request.build_opener(_NoRedirect)
@@ -106,7 +112,7 @@ def fetch_latest(timeout: float = 12) -> Release:
                 if tag:
                     return Release(tag, _asset_url(tag), f"https://github.com/{REPO}/releases/tag/{tag}")
             raise
-    except Exception as e:
+    except Exception as e:                                   # noqa: BLE001
         errors.append(f"redirect: {e}")
     raise UpdateError("Не удалось получить информацию о релизе (" + "; ".join(errors) + ")")
 
@@ -131,18 +137,22 @@ def download(rel: Release, dest: Path, progress=None, cancel=None) -> Path:
     except UpdateError:
         part.unlink(missing_ok=True)
         raise
-    except Exception as e:
+    except Exception as e:                                   # noqa: BLE001
         part.unlink(missing_ok=True)
         raise UpdateError(f"Ошибка загрузки: {e}") from e
     part.replace(dest)
     return dest
 
 
+# ---------------------------------------------------------------- установка
+
 def _root_prefix(zf: zipfile.ZipFile) -> str:
     for n in zf.namelist():
-        if n.lower().endswith("bin/winws.exe"):
-            return n[: -len("bin/winws.exe")]
-    raise UpdateError("В архиве нет bin/winws.exe - это не сборка zapret-discord-youtube")
+        low = n.lower()
+        for engine in ("bin/winws2.exe", "bin/winws.exe"):
+            if low.endswith(engine):
+                return n[: -len(engine)]
+    raise UpdateError("В архиве нет bin/winws2.exe или bin/winws.exe — это не сборка zapret-discord-youtube")
 
 
 def _safe_extract(zf: zipfile.ZipFile, prefix: str, dest: Path) -> list[str]:
@@ -196,6 +206,10 @@ def restore_backup(zip_path: Path, zdir: Path) -> None:
 
 
 def install(zip_path: Path, zdir: Path, backups: Path, tag: str = "") -> InstallResult:
+    """Ставит релиз поверх zdir. Пользовательские списки и настройки не трогает.
+
+    Вызывать при остановленном winws (и освобождённом WinDivert).
+    """
     if not zipfile.is_zipfile(zip_path):
         raise UpdateError("Скачанный файл повреждён (это не zip)")
     tmp = Path(tempfile.mkdtemp(prefix="zm_update_"))
@@ -207,6 +221,7 @@ def install(zip_path: Path, zdir: Path, backups: Path, tag: str = "") -> Install
                 raise UpdateError(f"Повреждён файл в архиве: {bad}")
             new_files = _safe_extract(zf, _root_prefix(zf), tmp)
 
+        # домены из старых системных списков, которых нет в новых (вдруг добавлены вручную)
         orphans: list[str] = []
         for name in ("list-general.txt", "list-google.txt"):
             old = _read_lines(zdir / "lists" / name)
@@ -247,7 +262,7 @@ def install(zip_path: Path, zdir: Path, backups: Path, tag: str = "") -> Install
         except UpdateError:
             if backup:
                 restore_backup(backup, zdir)
-                log.warn("Обновление не удалось - восстановлена резервная копия")
+                log.warn("Обновление не удалось — восстановлена резервная копия")
             raise
 
         (zdir / MANIFEST).write_text(json.dumps(sorted(new_files)), "utf-8")

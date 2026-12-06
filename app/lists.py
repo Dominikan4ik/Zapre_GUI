@@ -1,3 +1,4 @@
+"""Пользовательские списки сайтов и режим ipset."""
 from __future__ import annotations
 
 import ipaddress
@@ -17,6 +18,7 @@ DOMAIN_RE = re.compile(rf"^(?=.{{1,253}}$){_LABEL}(\.{_LABEL})+$")
 
 
 def normalize_domain(raw: str) -> str:
+    """'https://www.Example.com/path?x' -> 'example.com'. Бросает ValueError с понятным текстом."""
     s = raw.strip().lower()
     if not s:
         raise ValueError("пустая строка")
@@ -31,7 +33,7 @@ def normalize_domain(raw: str) -> str:
             s = s[len(prefix):]
     try:
         ipaddress.ip_address(s)
-        raise ValueError("это IP-адрес - для списка сайтов нужно доменное имя")
+        raise ValueError("это IP-адрес — для списка сайтов нужно доменное имя")
     except ValueError as e:
         if "IP-адрес" in str(e):
             raise
@@ -65,6 +67,8 @@ def _atomic_write(path: Path, lines: list[str]) -> None:
 
 
 class UserList:
+    """Один пользовательский файл списка (domains или ip)."""
+
     def __init__(self, path: Path, kind: str, header: list[str] | None = None):
         self.path, self.kind = path, kind
         self.placeholder = PLACEHOLDER_DOMAIN if kind == "domain" else PLACEHOLDER_IP
@@ -88,6 +92,7 @@ class UserList:
             self._write([])
 
     def add(self, items: list[str]) -> tuple[list[str], list[str], list[str]]:
+        """-> (добавлено, уже было, ошибки)."""
         current = self.entries()
         seen = set(current)
         added, dup, errors = [], [], []
@@ -127,6 +132,7 @@ def ensure_user_files(zdir: Path) -> None:
 
 
 def builtin_match(zdir: Path, domain: str) -> str | None:
+    """Если домен уже покрыт встроенным списком — вернёт имя файла."""
     labels = domain.split(".")
     candidates = {".".join(labels[i:]) for i in range(len(labels) - 1)}
     for fname in ("list-general.txt", "list-google.txt"):
@@ -146,6 +152,7 @@ def builtin_match(zdir: Path, domain: str) -> str | None:
     return None
 
 
+# ------------------------------------------------------------- ipset-all.txt
 IPSET_MODES = {"none": "Выключен (по умолчанию)", "any": "Любые IP (any)", "loaded": "Загруженный список"}
 
 
@@ -163,12 +170,13 @@ def ipset_mode(zdir: Path) -> str:
 
 
 def set_ipset_mode(zdir: Path, mode: str) -> str:
+    """Переключает режим как service.bat. Возвращает сообщение для журнала."""
     p = zdir / "lists" / "ipset-all.txt"
     backup = p.with_name("ipset-all.txt.backup")
     cur = ipset_mode(zdir)
     if cur == mode:
         return "Режим ipset не изменился"
-    if cur == "loaded" and p.exists():
+    if cur == "loaded" and p.exists():           # сохраняем скачанный список
         backup.write_bytes(p.read_bytes())
     if mode == "none":
         _atomic_write(p, [PLACEHOLDER_IP])

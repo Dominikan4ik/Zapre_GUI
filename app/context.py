@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, Signal
 from . import lists, log
 from .config import Config
 from .runner import Runner
-from .strategies import Strategy, discover, read_game_filter, zapret_installed
+from .strategies import ENGINES, Strategy, bat_files, discover, read_game_filter, zapret_installed
 from .tester import StrategyResult
 
 
@@ -29,6 +29,7 @@ class AppContext(QObject):
         self.external = False
         log.add_listener(self.log_message.emit)
 
+    # -- пути / состояние
     @property
     def zdir(self) -> Path:
         return self.cfg.zapret_dir
@@ -43,7 +44,18 @@ class AppContext(QObject):
                 lists.ensure_user_files(self.zdir)
             except OSError as e:
                 log.warn(f"Не удалось подготовить пользовательские списки: {e}")
-        self.strategies = discover(self.zdir)
+        found = discover(self.zdir)
+        present = {n for n in ENGINES if (self.zdir / "bin" / n).is_file()}
+        self.strategies = [s for s in found if s.exe in present]
+        skipped = [s for s in found if s.exe not in present]
+        if skipped and present:
+            log.warn(f"Пропущено стратегий для другого движка (в bin нет {', '.join(sorted({s.exe for s in skipped}))}): "
+                     + ", ".join(s.name for s in skipped[:6]) + (" …" if len(skipped) > 6 else "")
+                     + ". Стратегии от zapret 1.x не работают с 2.x и наоборот.")
+        if self.installed and not found:
+            n = len(bat_files(self.zdir))
+            log.warn(f"Найдено bat-файлов: {n}, но команду запуска движка разобрать не удалось — "
+                     "возможно, формат bat изменился.")
         self.strategies_changed.emit()
         self.state_changed.emit()
 
@@ -72,6 +84,7 @@ class AppContext(QObject):
         self.busy = value
         self.busy_changed.emit(value)
 
+    # -- история тестов
     def record(self, sr: StrategyResult) -> None:
         self.cfg.data["history"][sr.name] = {
             "score": round(sr.score, 1), "ok": sr.ok, "total": sr.total,

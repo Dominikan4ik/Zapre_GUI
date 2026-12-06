@@ -104,7 +104,7 @@ class ListEditor(QWidget):
             parts.append("✖ " + "; ".join(errors[:4]) + (f" (+{len(errors) - 4})" if len(errors) > 4 else ""))
         self.lbl_result.setText("   ·   ".join(parts))
         self.lbl_result.setStyleSheet(f"color: {C['bad'] if errors and not added else C['warn'] if errors else C['ok'] if added else C['muted']};")
-        notes = [f"{d} - уже есть во встроенном {m}" for d in added
+        notes = [f"{d} — уже есть во встроенном {m}" for d in added
                  if self.key == "include" and (m := lists.builtin_match(self.ctx.zdir, d))]
         if notes:
             self.lbl_result.setText(self.lbl_result.text() + "\nℹ " + "; ".join(notes[:3]) +
@@ -154,7 +154,7 @@ class ListEditor(QWidget):
             return
         names = [i.text() for i in self.view.selectedItems()] or self.ul.entries()[:15]
         if not names:
-            self.lbl_result.setText("Список пуст - нечего проверять.")
+            self.lbl_result.setText("Список пуст — нечего проверять.")
             return
         targets = [Target(n, f"https://{n}", n) for n in names[:30]]
         self.btn_check.setEnabled(False)
@@ -168,7 +168,7 @@ class ListEditor(QWidget):
                 ok = sum(1 for v in r.tokens.values() if v == "OK")
                 mark = "✓" if ok == len(r.tokens) and ok else "◐" if ok else "✖"
                 toks = " · ".join(f"{l} {'OK' if r.tokens.get(l) == 'OK' else 'нет'}" for l in LABELS)
-                ping = f"{r.ping_ms:.0f} мс" if r.ping_ms is not None else "ping -"
+                ping = f"{r.ping_ms:.0f} мс" if r.ping_ms is not None else "ping —"
                 lines.append(f"{mark} {r.target.name}: {toks} · {ping}")
             state, name = self.ctx.state()
             head = f"Обход: {name}" if state == "running" else "Обход не запущен"
@@ -203,7 +203,7 @@ class ListsTab(QWidget):
             win, "include",
             "Сайты, которые нужно разблокировать. Попадают в lists/list-general-user.txt и обрабатываются всеми "
             "стратегиями. Поддомены включаются сами: «youtube.com» покрывает www.youtube.com, m.youtube.com и т.д. "
-            "Можно вставлять ссылки целиком - программа вырежет домен. Это файл пользователя: обновления zapret его не трогают.",
+            "Можно вставлять ссылки целиком — программа вырежет домен. Это файл пользователя: обновления zapret его не трогают.",
             "Вставьте адреса: по одному в строке или через пробел/запятую\nhttps://example.com/page\nanother-site.org",
             can_check=True)
         self.exc = ListEditor(
@@ -230,7 +230,7 @@ class ListsTab(QWidget):
             self.banner.hide()
             return
         if self.ctx.cfg["auto_restart_on_lists"] and not self.ctx.busy:
-            self.lbl_banner.setText("Список изменён - обход перезапущен, изменения применены.")
+            self.lbl_banner.setText("Список изменён — обход перезапущен, изменения применены.")
             self.btn_restart.hide()
             self.banner.show()
             self.win.restart_strategy(quiet=True)

@@ -16,11 +16,12 @@ class Task(QThread):
     def run(self) -> None:
         try:
             self.done.emit(self.fn())
-        except Exception as e:
+        except Exception as e:                          # noqa: BLE001
             self.failed.emit(str(e) or type(e).__name__)
 
 
 def run_async(owner: QObject, fn, on_done=None, on_fail=None) -> Task:
+    """Выполняет fn в потоке; колбэки вызываются в GUI-потоке (owner живёт в GUI-потоке)."""
     t = Task(fn)
     if on_done:
         t.done.connect(on_done)
@@ -53,5 +54,5 @@ class TestWorker(QThread):
     def run(self) -> None:
         try:
             self.session.run(self.strategies)
-        except Exception as e:
+        except Exception as e:                          # noqa: BLE001
             self.failed.emit(str(e))

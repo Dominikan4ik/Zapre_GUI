@@ -1,3 +1,4 @@
+"""Тест стратегий: HTTP / TLS1.2 / TLS1.3 через curl + ping — по логике оригинального test zapret.ps1."""
 from __future__ import annotations
 
 import os
@@ -31,7 +32,7 @@ _TARGET_RE = re.compile(r'^\s*([A-Za-z0-9_]+)\s*=\s*"([^"]+)"\s*$')
 @dataclass
 class Target:
     name: str
-    url: str | None
+    url: str | None          # None -> только ping
     host: str
     group: str = ""
     user: bool = False
@@ -40,7 +41,7 @@ class Target:
 @dataclass
 class TargetResult:
     target: Target
-    tokens: dict = field(default_factory=dict)
+    tokens: dict = field(default_factory=dict)   # {"HTTP": "OK"|"ERROR"|"SSL"|"UNSUP"}
     ping_ms: float | None = None
 
 
@@ -75,6 +76,8 @@ class StrategyResult:
     def score(self) -> float:
         return 100.0 * self.ok / self.total if self.total else 0.0
 
+
+# ---------------------------------------------------------------- цели
 
 def load_targets(zdir: Path, custom: list[dict] | None = None, user_domains: list[str] | None = None,
                  quick: bool = False) -> list[Target]:
@@ -116,6 +119,8 @@ def load_targets(zdir: Path, custom: list[dict] | None = None, user_domains: lis
     return targets
 
 
+# ---------------------------------------------------------------- проверки
+
 def find_curl() -> str | None:
     if IS_WIN:
         p = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "curl.exe"
@@ -129,7 +134,7 @@ def curl_check(curl: str, url: str, timeout: int, extra: list[str]) -> str:
     cmd = [curl, "-I", "-s", "-m", str(timeout), "--connect-timeout", str(min(2, timeout)),
            "-o", "NUL" if IS_WIN else "/dev/null", "-w", "%{http_code}", "--show-error"]
     if IS_WIN:
-        cmd.append("--ssl-no-revoke")
+        cmd.append("--ssl-no-revoke")   # проверка отзыва сертификатов часто даёт ложные ошибки
     try:
         r = subprocess.run(cmd + extra + [url], capture_output=True, timeout=timeout + 4,
                            creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
@@ -170,6 +175,7 @@ def aggregate(results: list[TargetResult]) -> tuple[int, int, float | None]:
 
 def check_targets(targets: list[Target], curl: str, timeout: int = 5, parallel: int = 12,
                   cancel: threading.Event | None = None, progress=None) -> list[TargetResult]:
+    """Параллельно проверяет все цели (HTTP/TLS1.2/TLS1.3 + ping)."""
     results = [TargetResult(t) for t in targets]
     jobs = []
     for idx, t in enumerate(targets):
@@ -199,7 +205,15 @@ def check_targets(targets: list[Target], curl: str, timeout: int = 5, parallel: 
                 progress(done, len(jobs))
     return results
 
+# ---------------------------------------------------------------- сессия
+
 class TestSession:
+    """Последовательный прогон стратегий. Внутри стратегии все проверки идут параллельно.
+
+    Стратегии параллельно запускать нельзя: winws перехватывает весь трафик системы через WinDivert,
+    две копии одновременно искажают друг другу результаты.
+    """
+
     def __init__(self, runner: Runner, zdir: Path, gf: GameFilter, targets: list[Target],
                  timeout: int = 5, parallel: int = 12, cancel: threading.Event | None = None,
                  emit=None, settle: float = 1.3):
@@ -227,7 +241,7 @@ class TestSession:
                 res.results = self._check_all()
             except StartError as e:
                 res.error = str(e)
-            except Exception as e:
+            except Exception as e:                      # noqa: BLE001
                 res.error = f"{type(e).__name__}: {e}"
             finally:
                 self.runner.stop()

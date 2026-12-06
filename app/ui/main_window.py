@@ -41,7 +41,7 @@ class MainWindow(QMainWindow):
         root.setSpacing(0)
         root.addWidget(self._build_header())
 
-        self.banner_admin = self._banner("warn", "Нет прав администратора - движок обхода (WinDivert) без них не запустится.",
+        self.banner_admin = self._banner("warn", "Нет прав администратора — движок обхода (WinDivert) без них не запустится.",
                                          "Перезапустить от администратора", self.ask_admin)
         self.banner_update, self.lbl_update, self.btn_update_now = self._banner(
             "true", "", "Обновить сейчас", lambda: self.updates.install(self.updates.latest), extra="Позже")
@@ -82,6 +82,7 @@ class MainWindow(QMainWindow):
         if not (minimized and self.tray):
             self.show()
 
+    # ------------------------------------------------------------ построение UI
     def _build_header(self) -> QWidget:
         f = QFrame()
         f.setStyleSheet(f"QFrame#hdr {{ background: {C['panel']}; border-bottom: 1px solid {C['border']}; }}")
@@ -148,6 +149,7 @@ class MainWindow(QMainWindow):
     def _append_log(self, msg: str) -> None:
         self.log_edit.appendPlainText(msg)
 
+    # ------------------------------------------------------------ трей
     def _setup_tray(self) -> None:
         self.tray = None
         if not QSystemTrayIcon.isSystemTrayAvailable():
@@ -177,6 +179,7 @@ class MainWindow(QMainWindow):
         else:
             self.show_window()
 
+    # ------------------------------------------------------------ состояние
     def _on_state(self) -> None:
         state, name = self.ctx.state()
         self._last_state = (state, name)
@@ -209,6 +212,7 @@ class MainWindow(QMainWindow):
                 self.ctx.state_changed.emit()
         run_async(self, winws_pids, done)
 
+    # ------------------------------------------------------------ управление обходом
     def ask_admin(self) -> None:
         if QMessageBox.question(self, "Нужны права администратора",
                                 "Движок обхода (WinDivert) работает только с правами администратора.\n"
@@ -270,6 +274,7 @@ class MainWindow(QMainWindow):
         if s:
             self.start_strategy(s, quiet=True)
 
+    # ------------------------------------------------------------ установка / обновление
     def download_zapret(self) -> None:
         if self.ctx.busy:
             return
@@ -297,7 +302,7 @@ class MainWindow(QMainWindow):
     def _on_update_available(self, rel, local: str) -> None:
         if not self.ctx.installed:
             return
-        self.lbl_update.setText(f"Доступна новая версия zapret: {rel.tag} (у вас {local or '-'}). "
+        self.lbl_update.setText(f"Доступна новая версия zapret: {rel.tag} (у вас {local or '—'}). "
                                 f"Списки «Мои сайты» и настройки сохранятся.")
         self.banner_update.show()
 
@@ -320,6 +325,7 @@ class MainWindow(QMainWindow):
             if s:
                 self.start_strategy(s, quiet=True)
 
+    # ------------------------------------------------------------ жизненный цикл
     def _startup(self) -> None:
         self.ctx.reload()
         log.info(f"{APP_NAME} {APP_VERSION} · папка zapret: {self.ctx.zdir} · "

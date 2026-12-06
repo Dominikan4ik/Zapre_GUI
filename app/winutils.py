@@ -23,6 +23,7 @@ def decode(b: bytes | None) -> str:
 
 
 def run_hidden(cmd: list[str], timeout: float = 15) -> subprocess.CompletedProcess:
+    """Запуск без окна консоли. Возвращает CompletedProcess с bytes."""
     try:
         return subprocess.run(cmd, capture_output=True, timeout=timeout,
                               creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
@@ -46,6 +47,7 @@ def _q(s: str) -> str:
 
 
 def relaunch_as_admin() -> bool:
+    """Перезапуск с запросом UAC. True, если запрос отправлен."""
     if not IS_WIN:
         return False
     if getattr(sys, "frozen", False):
@@ -75,6 +77,7 @@ def autostart_enabled() -> bool:
 
 
 def set_autostart(enable: bool) -> tuple[bool, str]:
+    """Автозапуск при входе в Windows через планировщик (с повышенными правами, без UAC-окна)."""
     if not IS_WIN:
         return False, "Доступно только в Windows"
     if enable:

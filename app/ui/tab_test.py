@@ -34,11 +34,12 @@ class TestTab(QWidget):
         lay.setContentsMargins(18, 16, 18, 16)
         lay.addWidget(split)
 
+        # ---------------- левая колонка: настройки
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 10, 0)
         ll.setSpacing(10)
-        c1, l1 = card("Стратегии для теста", "Проверяются по очереди; внутри каждой - все цели сразу.")
+        c1, l1 = card("Стратегии для теста", "Проверяются по очереди; внутри каждой — все цели сразу.")
         self.list = QListWidget()
         self.list.setMinimumHeight(170)
         l1.addWidget(self.list, 1)
@@ -68,7 +69,7 @@ class TestTab(QWidget):
         c3, l3 = card("Свои цели для теста")
         self.ed_url = QLineEdit()
         self.ed_url.setPlaceholderText("https://сайт, который проверять у каждой стратегии")
-        b_add, b_del = button("+"), button("-")
+        b_add, b_del = button("+"), button("−")
         b_add.setFixedWidth(40)
         b_del.setFixedWidth(40)
         b_add.setToolTip("Добавить цель")
@@ -89,6 +90,7 @@ class TestTab(QWidget):
         scroll.setWidget(left)
         split.addWidget(scroll)
 
+        # ---------------- правая колонка: результаты
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.setContentsMargins(10, 0, 0, 0)
@@ -128,6 +130,7 @@ class TestTab(QWidget):
         split.addWidget(right)
         split.setSizes([410, 700])
 
+        # ---------------- сигналы
         b_all.clicked.connect(lambda: self._check_all(True))
         b_none.clicked.connect(lambda: self._check_all(False))
         b_inv.clicked.connect(self._invert)
@@ -149,6 +152,7 @@ class TestTab(QWidget):
         self._fill_custom()
         self._update_buttons()
 
+    # ------------------------------------------------------------ helpers
     @staticmethod
     def _row(*widgets, stretch_end=True):
         h = QHBoxLayout()
@@ -253,6 +257,7 @@ class TestTab(QWidget):
         self.btn_best.setEnabled(has_res and not self.ctx.busy)
         self.btn_export.setEnabled(has_res)
 
+    # ------------------------------------------------------------ запуск теста
     def start(self) -> None:
         if not self.ctx.installed:
             return
@@ -268,7 +273,7 @@ class TestTab(QWidget):
             return
         if service_state() == "RUNNING":
             if QMessageBox.question(self, "Служба zapret",
-                                    "Запущена служба zapret - она помешает тесту.\nОстановить её на время теста?"
+                                    "Запущена служба zapret — она помешает тесту.\nОстановить её на время теста?"
                                     ) != QMessageBox.StandardButton.Yes:
                 return
             stop_service()
@@ -316,7 +321,7 @@ class TestTab(QWidget):
     def _on_progress(self, done: int, total: int) -> None:
         i, n, name = self._cur
         self.bar.setValue(int(100 * (i + done / max(total, 1)) / n))
-        self.lbl_status.setText(f"Стратегия {i + 1} из {n}: {name} - проверок {done}/{total}")
+        self.lbl_status.setText(f"Стратегия {i + 1} из {n}: {name} — проверок {done}/{total}")
 
     def _on_done(self, sr: StrategyResult) -> None:
         self.results[sr.name] = sr
@@ -331,9 +336,9 @@ class TestTab(QWidget):
         best = max(done, key=lambda r: (r.score, -(r.ping_avg or 9999)), default=None)
         msg = "Тест остановлен. " if cancelled else "Тест завершён. "
         if best and best.score > 0:
-            msg += f"Лучшая: {best.name} - {best.score:.0f}%" + (f", пинг {best.ping_avg:.0f} мс" if best.ping_avg else "")
+            msg += f"Лучшая: {best.name} — {best.score:.0f}%" + (f", пинг {best.ping_avg:.0f} мс" if best.ping_avg else "")
         elif done:
-            msg += "Ни одна стратегия не открыла ни одной цели - проверьте права администратора, антивирус и интернет."
+            msg += "Ни одна стратегия не открыла ни одной цели — проверьте права администратора, антивирус и интернет."
         self.lbl_status.setText(msg)
         self.ctx.set_busy(False)
         self.table.sortItems(1, Qt.SortOrder.DescendingOrder)
@@ -348,6 +353,7 @@ class TestTab(QWidget):
         else:
             self.ctx.state_changed.emit()
 
+    # ------------------------------------------------------------ таблицы
     def _add_row(self, sr: StrategyResult) -> None:
         self.table.setSortingEnabled(False)
         r = self.table.rowCount()
@@ -363,7 +369,7 @@ class TestTab(QWidget):
             it.setToolTip(sr.error)
             self.table.setItem(r, 1, it)
             for c in range(2, 6):
-                self.table.setItem(r, c, NumItem("-"))
+                self.table.setItem(r, c, NumItem("—"))
         else:
             sc = NumItem(f"{sr.score:.0f}%")
             sc.setData(Qt.ItemDataRole.UserRole, sr.score)
@@ -371,11 +377,11 @@ class TestTab(QWidget):
             self.table.setItem(r, 1, sc)
             for c, label_ in enumerate(LABELS, start=2):
                 ok, tot = sr.count(label_)
-                it = NumItem(f"{ok}/{tot}" if tot else "-")
+                it = NumItem(f"{ok}/{tot}" if tot else "—")
                 it.setData(Qt.ItemDataRole.UserRole, ok)
                 self.table.setItem(r, c, it)
             p = sr.ping_avg
-            pi = NumItem(f"{p:.0f} мс" if p is not None else "-")
+            pi = NumItem(f"{p:.0f} мс" if p is not None else "—")
             pi.setData(Qt.ItemDataRole.UserRole, p if p is not None else 99999)
             self.table.setItem(r, 5, pi)
         self.table.setSortingEnabled(True)
@@ -403,7 +409,7 @@ class TestTab(QWidget):
             self.detail.setItem(r, 0, QTableWidgetItem(grp + tr.target.name))
             for c, lab in enumerate(LABELS, start=1):
                 tok = tr.tokens.get(lab)
-                text, color = TOKEN_TEXT.get(tok, ("-", C["muted"]))
+                text, color = TOKEN_TEXT.get(tok, ("—", C["muted"]))
                 it = QTableWidgetItem(text)
                 it.setForeground(QColor(color))
                 self.detail.setItem(r, c, it)
@@ -411,6 +417,7 @@ class TestTab(QWidget):
             ping.setForeground(QColor(C["text"] if tr.ping_ms is not None else C["muted"]))
             self.detail.setItem(r, 4, ping)
 
+    # ------------------------------------------------------------ действия
     def _apply_selected(self) -> None:
         s = self.ctx.get_strategy(self._sel_name() or "")
         if s:

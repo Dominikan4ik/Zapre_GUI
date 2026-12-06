@@ -9,6 +9,8 @@ from .style import C, button, card, label, score_color
 
 
 class NumItem(QTableWidgetItem):
+    """Ячейка, сортируемая по числовому значению (Qt.UserRole)."""
+
     def __lt__(self, other) -> bool:
         a, b = self.data(Qt.ItemDataRole.UserRole), other.data(Qt.ItemDataRole.UserRole)
         try:
@@ -25,6 +27,7 @@ class HomeTab(QWidget):
         root.setContentsMargins(18, 16, 18, 16)
         root.setSpacing(12)
 
+        # --- нет zapret
         self.missing, mlay = card("Папка zapret не найдена",
                                   "Программа может сама скачать последнюю версию zapret-discord-youtube "
                                   "из релизов Flowseal или использовать уже имеющуюся папку.")
@@ -33,6 +36,7 @@ class HomeTab(QWidget):
         mlay.addLayout(self._row(self.btn_download, self.btn_pick))
         root.addWidget(self.missing)
 
+        # --- панель управления
         self.panel, play = card()
         top = QHBoxLayout()
         self.lbl_state = label("", "h1")
@@ -48,6 +52,7 @@ class HomeTab(QWidget):
         play.addWidget(self.lbl_sub)
         root.addWidget(self.panel)
 
+        # --- таблица стратегий
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["", "Стратегия", "Оценка теста", "Пинг", "Проверено"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -66,7 +71,7 @@ class HomeTab(QWidget):
             hh.setSectionResizeMode(c, QHeaderView.ResizeMode.Fixed)
             self.table.setColumnWidth(c, w)
         root.addWidget(self.table, 1)
-        self.hint = label("Двойной щелчок по стратегии - запустить. «Оценка теста» берётся из вкладки «Тест стратегий»: "
+        self.hint = label("Двойной щелчок по стратегии — запустить. «Оценка теста» берётся из вкладки «Тест стратегий»: "
                           "чем выше процент и ниже пинг, тем лучше.", "muted", wrap=True)
         root.addWidget(self.hint)
 
@@ -122,7 +127,7 @@ class HomeTab(QWidget):
         elif state == "external":
             self.lbl_state.setText("●  winws запущен вне программы")
             self.lbl_state.setStyleSheet(f"color: {C['warn']};")
-            self.lbl_sub.setText("Запущен bat-файлом или службой zapret. Нажмите «Остановить» или выберите стратегию - "
+            self.lbl_sub.setText("Запущен bat-файлом или службой zapret. Нажмите «Остановить» или выберите стратегию — "
                                  "программа возьмёт управление на себя.")
         else:
             self.lbl_state.setText("●  Обход остановлен")
@@ -147,7 +152,7 @@ class HomeTab(QWidget):
                 score = NumItem(f"{h['score']:.0f}%  ({h['ok']}/{h['total']})")
                 score.setData(Qt.ItemDataRole.UserRole, h["score"])
                 score.setForeground(QColor(score_color(h["score"])))
-                ping = NumItem(f"{h['ping']:.0f} мс" if h.get("ping") is not None else "-")
+                ping = NumItem(f"{h['ping']:.0f} мс" if h.get("ping") is not None else "—")
                 ping.setData(Qt.ItemDataRole.UserRole, h["ping"] if h.get("ping") is not None else 99999)
                 when = QTableWidgetItem(h.get("time", ""))
             elif h:
@@ -155,16 +160,16 @@ class HomeTab(QWidget):
                 score.setData(Qt.ItemDataRole.UserRole, -1)
                 score.setForeground(QColor(C["bad"]))
                 score.setToolTip(h.get("error", ""))
-                ping = NumItem("-")
+                ping = NumItem("—")
                 ping.setData(Qt.ItemDataRole.UserRole, 99999)
                 when = QTableWidgetItem(h.get("time", ""))
             else:
-                score = NumItem("-")
+                score = NumItem("—")
                 score.setData(Qt.ItemDataRole.UserRole, -2)
                 score.setForeground(QColor(C["muted"]))
-                ping = NumItem("-")
+                ping = NumItem("—")
                 ping.setData(Qt.ItemDataRole.UserRole, 99999)
-                when = QTableWidgetItem("-")
+                when = QTableWidgetItem("—")
                 when.setForeground(QColor(C["muted"]))
             for c, it in enumerate((mark, title, score, ping, when)):
                 self.table.setItem(r, c, it)
@@ -187,5 +192,5 @@ class HomeTab(QWidget):
         self.btn_restart.setEnabled(state == "running" and not busy)
         self.btn_best.setEnabled(self.ctx.best_from_history() is not None and not busy)
         best = self.ctx.best_from_history()
-        self.btn_best.setToolTip(f"Запустить «{best}» - лучшую по результатам теста" if best
+        self.btn_best.setToolTip(f"Запустить «{best}» — лучшую по результатам теста" if best
                                  else "Сначала запустите тест стратегий")

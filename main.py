@@ -1,3 +1,4 @@
+"""Zapret Manager — точка входа."""
 import os
 import sys
 import tempfile
@@ -8,6 +9,7 @@ def main() -> int:
     log.setup()
     args = sys.argv[1:]
 
+    # WinDivert требует прав администратора: запрашиваем UAC один раз при старте
     if winutils.IS_WIN and not winutils.is_admin() and "--no-elevate" not in args:
         if winutils.relaunch_as_admin():
             return 0
@@ -34,7 +36,7 @@ def main() -> int:
         return 0
 
     ctx = AppContext(Config())
-    win = MainWindow(ctx, minimized="--minimized" in args)
+    win = MainWindow(ctx, minimized="--minimized" in args)   # noqa: F841 — держим ссылку
     code = app.exec()
     lock.unlock()
     return code

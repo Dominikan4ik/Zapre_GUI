@@ -7,7 +7,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLineE
 
 from .. import lists, log, winutils
 from ..config import APP_NAME, APP_VERSION, app_dir
-from ..strategies import GAME_MODES, _PORTS_RE, write_game_filter
+from ..strategies import (GAME_MODES, YWS_MODES, _PORTS_RE, read_youtube_ws, write_game_filter,
+                          write_youtube_ws)
 from .style import C, button, card, label
 from .workers import run_async
 
@@ -29,6 +30,7 @@ class SettingsTab(QWidget):
         outer.addWidget(scroll)
         cfg = self.ctx.cfg
 
+        # --- папка zapret
         c, l = card("Папка zapret")
         self.lbl_dir = label("", wrap=True)
         b_pick, b_open = button("Изменить…"), button("Открыть папку")
@@ -38,6 +40,7 @@ class SettingsTab(QWidget):
         b_pick.clicked.connect(win.pick_zapret_dir)
         b_open.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.ctx.zdir))))
 
+        # --- обновления
         c, l = card("Обновления zapret", "Берутся из github.com/Flowseal/zapret-discord-youtube/releases. "
                                          "Ваши списки («Мои сайты»), игровой фильтр и режим ipset сохраняются, "
                                          "перед заменой файлов делается резервная копия.")
@@ -71,6 +74,7 @@ class SettingsTab(QWidget):
         u.installed.connect(lambda *_: (self.bar.hide(), self.btn_update.hide(), self.refresh()))
         u.failed.connect(lambda m: (self.bar.hide(), self.lbl_latest.setText("Не удалось: " + m[:140])))
 
+        # --- поведение
         c, l = card("Поведение программы")
         self.cb_autostart = QCheckBox("При запуске программы автоматически включать последнюю стратегию")
         self.cb_logon = QCheckBox("Запускать программу при входе в Windows (свёрнутой в трей, с правами администратора)")
@@ -85,8 +89,9 @@ class SettingsTab(QWidget):
         lay.addWidget(c)
         self.cb_logon.toggled.connect(self._toggle_logon)
 
+        # --- игровой фильтр
         c, l = card("Игровой фильтр", "Расширяет обход на диапазон портов для игр и голосовых чатов. "
-                                      "Увеличивает нагрузку - включайте, только если игры не работают.")
+                                      "Увеличивает нагрузку — включайте, только если игры не работают.")
         self.cmb_game = QComboBox()
         for k, v in GAME_MODES.items():
             self.cmb_game.addItem(v, k)
@@ -99,8 +104,20 @@ class SettingsTab(QWidget):
         lay.addWidget(c)
         b_game.clicked.connect(self._apply_game)
 
+        # --- YouTube WS (zapret 2.x)
+        self.card_yws, l = card("YouTube WS (zapret 2.x)", "Дополнительный профиль для видео YouTube (googlevideo.com). "
+                                "Режимы те же, что в service.bat: по умолчанию ws-disorder.")
+        self.cmb_yws = QComboBox()
+        for k, v in YWS_MODES.items():
+            self.cmb_yws.addItem(v, k)
+        b_yws = button("Применить")
+        l.addLayout(self._row(label("Режим:"), self.cmb_yws, b_yws))
+        lay.addWidget(self.card_yws)
+        b_yws.clicked.connect(self._apply_yws)
+
+        # --- ipset
         c, l = card("IPSet (список IP-адресов)", "Нужен для обхода по IP-адресам (голос Discord, игры). "
-                                                 "«Выключен» - только по доменным спискам. «Загруженный список» "
+                                                 "«Выключен» — только по доменным спискам. «Загруженный список» "
                                                  "скачивается из репозитория Flowseal.")
         self.cmb_ipset = QComboBox()
         for k, v in lists.IPSET_MODES.items():
@@ -110,9 +127,10 @@ class SettingsTab(QWidget):
         lay.addWidget(c)
         b_ip.clicked.connect(self._apply_ipset)
 
+        # --- о программе
         c, l = card("О программе")
         self.lbl_admin = label("")
-        l.addWidget(label(f"{APP_NAME} {APP_VERSION} - графическая оболочка для zapret-discord-youtube (Flowseal)."))
+        l.addWidget(label(f"{APP_NAME} {APP_VERSION} — графическая оболочка для zapret-discord-youtube (Flowseal)."))
         l.addWidget(self.lbl_admin)
         b_logs = button("Папка с журналами")
         l.addLayout(self._row(b_logs))
@@ -123,6 +141,7 @@ class SettingsTab(QWidget):
         self.ctx.strategies_changed.connect(self.refresh)
         self.refresh()
 
+    # ------------------------------------------------------------
     @staticmethod
     def _row(*widgets):
         h = QHBoxLayout()
@@ -142,7 +161,7 @@ class SettingsTab(QWidget):
         cb.toggled.connect(lambda v: self.ctx.cfg.__setitem__(key, bool(v)))
 
     def refresh(self) -> None:
-        self.lbl_dir.setText(str(self.ctx.zdir) + ("" if self.ctx.installed else "   - zapret здесь не найден"))
+        self.lbl_dir.setText(str(self.ctx.zdir) + ("" if self.ctx.installed else "   — zapret здесь не найден"))
         local = self.win.updates.local()
         self.lbl_local.setText(f"Установленная версия zapret: {local or 'не определена'}")
         if self.ctx.installed:
@@ -151,9 +170,11 @@ class SettingsTab(QWidget):
             self.ed_tcp.setText(gf.tcp)
             self.ed_udp.setText(gf.udp)
             self.cmb_ipset.setCurrentIndex(max(0, self.cmb_ipset.findData(lists.ipset_mode(self.ctx.zdir))))
+            self.card_yws.setVisible(any(s.uses_youtube_ws for s in self.ctx.strategies))
+            self.cmb_yws.setCurrentIndex(max(0, self.cmb_yws.findData(read_youtube_ws(self.ctx.zdir))))
         admin = winutils.is_admin()
         self.lbl_admin.setText("✓ Запущено с правами администратора" if admin else
-                               "⚠ Нет прав администратора - обход не сможет запуститься")
+                               "⚠ Нет прав администратора — обход не сможет запуститься")
         self.lbl_admin.setStyleSheet(f"color: {C['ok'] if admin else C['warn']};")
         if winutils.IS_WIN:
             run_async(self, winutils.autostart_enabled, self._set_logon_state)
@@ -193,6 +214,15 @@ class SettingsTab(QWidget):
         gf.mode, gf.tcp, gf.udp = self.cmb_game.currentData(), tcp, udp
         write_game_filter(self.ctx.zdir, gf)
         log.info(f"Игровой фильтр: {GAME_MODES[gf.mode]} (TCP {tcp}, UDP {udp})")
+        if self.ctx.running_strategy():
+            self.win.restart_strategy(quiet=True)
+
+    def _apply_yws(self) -> None:
+        if not self.ctx.installed:
+            return
+        mode = self.cmb_yws.currentData()
+        write_youtube_ws(self.ctx.zdir, mode)
+        log.info(f"YouTube WS: {YWS_MODES[mode]}")
         if self.ctx.running_strategy():
             self.win.restart_strategy(quiet=True)
 
