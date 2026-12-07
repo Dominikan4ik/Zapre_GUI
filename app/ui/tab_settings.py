@@ -52,7 +52,7 @@ class SettingsTab(QWidget):
         self.btn_update = button("Обновить", "primary")
         self.btn_update.hide()
         b_bk = button("Резервные копии")
-        self.cb_check = QCheckBox("Проверять обновления при запуске программы (и раз в 6 часов)")
+        self.cb_check = QCheckBox("Проверять обновления zapret и Telegram-прокси при запуске (и раз в 6 часов)")
         self.cb_auto = QCheckBox("Устанавливать обновления автоматически (обход на время установки останавливается)")
         for w in (self.lbl_local, self.lbl_latest, self.bar):
             l.addWidget(w)

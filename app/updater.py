@@ -16,7 +16,7 @@ from . import log
 from .config import REPO
 from .lists import normalize_domain
 
-UA = "ZapretManager/1.0"
+UA = "ZapretManager/2.1"
 MANIFEST = ".manager_manifest.json"
 VERSION_FILE = ".manager_version"
 EXACT_PRESERVE = {"lists/ipset-all.txt", "utils/game_filter.enabled", "utils/check_updates.enabled"}

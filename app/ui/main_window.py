@@ -15,6 +15,8 @@ from .tab_home import HomeTab
 from .tab_lists import ListsTab
 from .tab_settings import SettingsTab
 from .tab_test import TestTab
+from .tab_tg import TgTab
+from .tg_ctl import TgController
 from .update_ctl import UpdateController
 from .workers import run_async
 
@@ -26,6 +28,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.ctx = ctx
         self.updates = UpdateController(ctx)
+        self.tg = TgController(ctx)
         self._quitting = False
         self._hint_shown = False
         self._last_state = None
@@ -55,9 +58,10 @@ class MainWindow(QMainWindow):
         self.home = HomeTab(self)
         self.test = TestTab(self)
         self.lists_tab = ListsTab(self)
+        self.tg_tab = TgTab(self)
         self.settings = SettingsTab(self)
         self.log_view = self._build_log_tab()
-        for w, t in ((self.home, "Главная"), (self.test, "Тест стратегий"), (self.lists_tab, "Списки сайтов"),
+        for w, t in ((self.home, "Главная"), (self.test, "Тест стратегий"), (self.lists_tab, "Списки сайтов"), (self.tg_tab, "Telegram"),
                      (self.settings, "Настройки"), (self.log_view, "Журнал")):
             self.tabs.addTab(w, t)
         root.addWidget(self.tabs, 1)
@@ -70,12 +74,13 @@ class MainWindow(QMainWindow):
         self.updates.available.connect(self._on_update_available)
         self.updates.installed.connect(self._on_installed)
         self.updates.failed.connect(lambda m: QMessageBox.warning(self, "Обновление", m))
+        self.tg.state_changed.connect(self._on_tg_state)
 
         self.poll = QTimer(self)
         self.poll.timeout.connect(self._poll_external)
         self.poll.start(5000)
         self.update_timer = QTimer(self)
-        self.update_timer.timeout.connect(lambda: self.ctx.cfg["check_updates"] and self.updates.check())
+        self.update_timer.timeout.connect(self._periodic_update_check)
         self.update_timer.start(CHECK_INTERVAL_MS)
         self._on_state()
         QTimer.singleShot(500, self._startup)
@@ -99,6 +104,9 @@ class MainWindow(QMainWindow):
         col.addWidget(self.lbl_ver)
         h.addLayout(col)
         h.addStretch(1)
+        self.pill_tg = QLabel()
+        self.pill_tg.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        h.addWidget(self.pill_tg)
         self.pill = QLabel()
         self.pill.setMinimumWidth(220)
         self.pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -160,6 +168,8 @@ class MainWindow(QMainWindow):
         self.act_start = self._menu.addAction("Запустить последнюю стратегию", self._start_last)
         self.act_stop = self._menu.addAction("Остановить обход", self.stop_strategy)
         self._menu.addSeparator()
+        self.act_tg = self._menu.addAction("Telegram-прокси: запустить", self._toggle_tg)
+        self._menu.addSeparator()
         self._menu.addAction("Выход", self.quit_app)
         self.tray.setContextMenu(self._menu)
         self.tray.activated.connect(lambda r: self.show_window() if r in (
@@ -183,9 +193,9 @@ class MainWindow(QMainWindow):
     def _on_state(self) -> None:
         state, name = self.ctx.state()
         self._last_state = (state, name)
-        text, color = {"running": (f"●  Работает · {name}", C["ok"]),
-                       "external": ("●  winws запущен вне программы", C["warn"]),
-                       "stopped": ("●  Остановлен", C["muted"])}[state]
+        text, color = {"running": (f"Обход ● {name}", C["ok"]),
+                       "external": ("Обход ● запущен вне программы", C["warn"]),
+                       "stopped": ("Обход ○ остановлен", C["muted"])}[state]
         if self.ctx.busy:
             text, color = "●  Выполняется операция…", C["accent"]
         self.pill.setText(text)
@@ -200,7 +210,41 @@ class MainWindow(QMainWindow):
             self.act_stop.setEnabled(state != "stopped" and not self.ctx.busy)
             self.act_start.setEnabled(state == "stopped" and not self.ctx.busy and self.ctx.installed)
 
+    def _periodic_update_check(self) -> None:
+        if self.ctx.cfg["check_updates"]:
+            self.updates.check()
+            self.tg.check_updates()
+
+    def _toggle_tg(self) -> None:
+        if self.tg.running:
+            self.tg.stop()
+        else:
+            self.tg.start()
+
+    def _on_tg_state(self) -> None:
+        t = self.tg
+        if not t.is_installed():
+            self.pill_tg.hide()
+        else:
+            if t.busy:
+                text, color = "TG · …", C["accent"]
+            elif t.running and t.listening:
+                text, color = "TG ● работает", C["ok"]
+            elif t.running:
+                text, color = "TG ● запускается", C["warn"]
+            else:
+                text, color = "TG ○ остановлен", C["muted"]
+            self.pill_tg.setText(text)
+            self.pill_tg.setStyleSheet(f"background: transparent; color: {color}; font-weight: 600; font-size: 13px;"
+                                       f"border: 1px solid {color}; border-radius: 14px; padding: 6px 12px;")
+            self.pill_tg.show()
+        if self.tray:
+            self.act_tg.setText("Telegram-прокси: остановить" if t.running else "Telegram-прокси: запустить")
+            self.act_tg.setEnabled(t.is_installed() and not t.busy)
+
     def _poll_external(self) -> None:
+        if not self.tg.busy:
+            self.tg.refresh()
         if self.ctx.busy or not self.ctx.installed:
             return
 
@@ -326,7 +370,15 @@ class MainWindow(QMainWindow):
                 self.start_strategy(s, quiet=True)
 
     # ------------------------------------------------------------ жизненный цикл
+    def _startup_tg(self) -> None:
+        self.tg.refresh()
+        if self.tg.is_installed() and self.ctx.cfg["tg"].get("auto_start"):
+            QTimer.singleShot(1200, self.tg.start)
+        if self.ctx.cfg["check_updates"]:
+            QTimer.singleShot(2500, self.tg.check_updates)
+
     def _startup(self) -> None:
+        self._startup_tg()
         self.ctx.reload()
         log.info(f"{APP_NAME} {APP_VERSION} · папка zapret: {self.ctx.zdir} · "
                  f"стратегий: {len(self.ctx.strategies)}")
@@ -363,6 +415,7 @@ class MainWindow(QMainWindow):
             w.wait(15000)
         if self.ctx.cfg["stop_on_exit"]:
             self.ctx.runner.stop()
+        self.tg.shutdown()
         self.ctx.cfg.save()
         if self.tray:
             self.tray.hide()

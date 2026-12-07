@@ -86,3 +86,75 @@ def set_autostart(enable: bool) -> tuple[bool, str]:
     else:
         r = run_hidden(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"])
     return r.returncode == 0, decode(r.stderr or r.stdout).strip()
+
+
+# ---------------------------------------------------------------- процессы
+
+def _toolhelp_table() -> list[tuple[int, int, str]]:
+    """Таблица процессов Windows через ToolHelp32: (pid, ppid, имя exe)."""
+    from ctypes import wintypes
+
+    class PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                    ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
+                    ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                    ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", wintypes.LONG),
+                    ("dwFlags", wintypes.DWORD), ("szExeFile", wintypes.WCHAR * 260)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    k32.Process32FirstW.restype = wintypes.BOOL
+    k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    k32.Process32NextW.restype = wintypes.BOOL
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)       # TH32CS_SNAPPROCESS
+    if snap in (None, ctypes.c_void_p(-1).value):
+        raise OSError("CreateToolhelp32Snapshot failed")
+    out: list[tuple[int, int, str]] = []
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            out.append((int(entry.th32ProcessID), int(entry.th32ParentProcessID), entry.szExeFile))
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snap)
+    return out
+
+
+def process_table() -> list[tuple[int, int, str]]:
+    """[(pid, ppid, имя)] всех процессов. Без внешних зависимостей."""
+    if IS_WIN:
+        try:
+            return _toolhelp_table()
+        except Exception:                                    # noqa: BLE001 — запасной вариант
+            r = run_hidden(["tasklist", "/FO", "CSV", "/NH"])
+            out = []
+            for line in decode(r.stdout).splitlines():
+                parts = line.strip().strip('"').split('","')
+                if len(parts) > 1 and parts[1].isdigit():
+                    out.append((int(parts[1]), 0, parts[0]))
+            return out
+    r = run_hidden(["ps", "-eo", "pid=,ppid=,stat=,comm="])
+    out = []
+    for line in decode(r.stdout).splitlines():
+        parts = line.split(None, 3)
+        if len(parts) == 4 and parts[0].isdigit() and parts[1].isdigit() and not parts[2].startswith("Z"):
+            out.append((int(parts[0]), int(parts[1]), parts[3].strip()))     # зомби — уже завершённые
+    return out
+
+
+def kill_pid(pid: int, tree: bool = False) -> None:
+    if IS_WIN:
+        cmd = ["taskkill", "/F", "/PID", str(pid)]
+        if tree:
+            cmd.insert(2, "/T")
+        run_hidden(cmd)
+    else:
+        try:
+            os.kill(pid, 9)
+        except OSError:
+            pass

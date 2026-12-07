@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 APP_NAME = "Zapret Manager"
-APP_VERSION = "1.1.0"
+APP_VERSION = "2.1.0"
 REPO = "Flowseal/zapret-discord-youtube"
 
 
@@ -34,6 +34,12 @@ DEFAULTS: dict = {
         "quick": False,
         "baseline": True,
         "user_sites": True,
+    },
+    "tg": {
+        "exe_path": "",            # пусто -> <папка программы>/tg_ws_proxy
+        "auto_start": False,       # запускать вместе с менеджером
+        "auto_update": True,       # ставить новые версии автоматически
+        "stop_on_exit": True,      # останавливать при выходе из менеджера
     },
     "custom_targets": [],          # [{"name": "...", "url": "https://..."}]
     "history": {},                 # результаты последних тестов по стратегиям
